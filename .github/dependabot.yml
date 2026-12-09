@@ -2,7 +2,8 @@
 version: 2
 updates:
   # Maintain dependencies for NuGet (.config/dotnet-tools.json).
-  # The vswhere binary version is a workflow input, not tracked.
+  # The vswhere version (a literal workflow input) is updated manually;
+  # Dependabot cannot track it.
   - package-ecosystem: "nuget"
     directory: "/"
     schedule:
