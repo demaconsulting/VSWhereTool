@@ -3,13 +3,13 @@
   "isRoot": true,
   "tools": {
     "microsoft.sbom.dotnettool": {
-      "version": "4.1.4",
+      "version": "4.1.13",
       "commands": [
         "sbom-tool"
       ]
     },
     "demaconsulting.spdxtool": {
-      "version": "3.0.0-beta.3",
+      "version": "3.0.0",
       "commands": [
         "spdx-tool"
       ]
