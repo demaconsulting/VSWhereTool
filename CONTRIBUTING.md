@@ -74,6 +74,11 @@ All pull requests and pushes trigger automated testing via GitHub Actions:
 
 - **Quality Checks**: YAML, spelling, and Markdown linting (`pwsh ./lint.ps1 -All`)
 - **Build**: Creates the NuGet package on ubuntu-24.04
+- **Package Testing**: Matrix tests on windows-latest (vswhere is a Windows program) across .NET Versions 8.x, 9.x
+  and 10.x
+
+The package tests install the tool from the build artifact and run `vswhere -help`, which must exit 0 and name the
+vswhere version, and `vswhere -bogus`, which must exit 87.
 
 ### Commit Messages
 

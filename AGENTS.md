@@ -58,6 +58,14 @@ When making changes:
 The project uses automated CI in `.github/workflows/build.yaml`:
 
 1. **Build Job**: Builds the NuGet package on ubuntu-24.04
+2. **Test Job**: Matrix tests the built package, on windows-latest only (vswhere is a Windows program), across
+   .NET Versions 8.x, 9.x and 10.x
+
+The test job verifies that the packaged vswhere tool can be installed and executed correctly by:
+
+- Installing the tool as a local .NET tool, from the build artifact only
+- Running `vswhere -help`, which must exit 0 and name the vswhere version
+- Running `vswhere -bogus`, which must exit 87 (vswhere's exit code passes through the wrapper)
 
 ## Build Process
 
