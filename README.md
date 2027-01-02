@@ -42,7 +42,10 @@ For information about reporting security vulnerabilities, please see our [Securi
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE][license] file for details.
+The package is licensed under the MIT License, the license of the vswhere that it bundles unmodified: vswhere is
+Copyright (C) Microsoft Corporation, and its [license][vswhere-license] ships in the package as `docs/LICENSE.txt`.
+The packaging files of this repository are licensed under the MIT License by DEMA Consulting - see the
+[LICENSE][license] file for details.
 
 [github-forks]: https://img.shields.io/github/forks/demaconsulting/VSWhereTool?style=plastic
 [github-stars]: https://img.shields.io/github/stars/demaconsulting/VSWhereTool?style=plastic
@@ -52,6 +55,7 @@ This project is licensed under the MIT License - see the [LICENSE][license] file
 [nuget-package]: https://www.nuget.org/packages/DemaConsulting.VSWhereTool
 [vswhere]: https://github.com/microsoft/vswhere
 [vswhere-install]: https://github.com/microsoft/vswhere/wiki/Installing
+[vswhere-license]: https://github.com/microsoft/vswhere/blob/main/LICENSE.txt
 [dotnet-tools]: https://learn.microsoft.com/en-us/dotnet/core/tools/global-tools
 [dotnet-manifest]: https://learn.microsoft.com/en-us/dotnet/core/tools/global-tools#install-a-local-tool
 [contributing]: https://github.com/demaconsulting/VSWhereTool/blob/main/CONTRIBUTING.md
