@@ -83,9 +83,9 @@ The project uses a multi-stage build process:
    the captures, and the wrapper SBOM
 6. Verifies the SBOMs (`sbommark verify`, `sbommark check --profile ntia-2021`) and extracts them for the release
 
-The SBOM facts are never typed per release: when a vswhere update changes how it is built (another architecture,
-a dynamically linked runtime, another layout of its source), the harvest or the checks of the build fail, and the
-decoration or `pack/Get-VSWhereFacts.ps1` needs updating.
+The SBOM facts are never typed per release: when a vswhere update changes how it is built (another architecture, a
+dynamically linked runtime, an import outside the reviewed Windows system DLLs, another layout of its source), the
+harvest or the checks of the build fail, and the decoration or `pack/Get-VSWhereFacts.ps1` needs updating.
 
 ## File Structure
 

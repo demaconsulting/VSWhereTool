@@ -7,7 +7,8 @@
     - from vswhere.exe (the PE headers): the linker version and the DLLs that it imports. The executable must be a
       32-bit x86 program (the package ships it as win-x86) that imports no Visual C++ or Universal C runtime DLL
       (vswhere builds with /MT, so the runtime is linked statically) and not the DLL of the Setup Configuration
-      package (vswhere compiles its header only), because the SBOM says so;
+      package (vswhere compiles its header only), and that imports no DLL outside a reviewed list of Windows system
+      DLLs, because the SBOM says so;
     - from src/vswhere.lib/packages.config at the release tag: the version of
       Microsoft.VisualStudio.Setup.Configuration.Native, whose header vswhere compiles;
     - the commit of the release tag, which must be a full commit hash.
@@ -92,6 +93,23 @@ if ($runtime.Count -gt 0) {
 }
 if ($imports -match '^Microsoft\.VisualStudio\.Setup\.Configuration') {
     throw "$Executable imports the Setup Configuration DLL: it no longer only compiles the header of the package"
+}
+
+# The SBOM says that vswhere.exe imports only Windows system DLLs, which the package does not ship. Each entry is a
+# DLL of Windows itself (in %SystemRoot%\System32, or SysWOW64 for x86, documented in the Windows API reference with
+# that DLL as its library). Review a new import before adding it here: a DLL that Windows does not provide must be a
+# component of the SBOM instead.
+$systemDlls = @(
+    'ADVAPI32.dll' # Advanced Windows 32 Base API: the registry (RegOpenKeyExW, RegQueryValueExW)
+    'KERNEL32.dll' # Windows base API: processes, files, memory and the console
+    'ole32.dll'    # COM runtime: creates the Setup Configuration server (CoInitialize, CoCreateInstance)
+    'OLEAUT32.dll' # OLE Automation: BSTR, VARIANT and SAFEARRAY of the COM interfaces (imported by ordinal)
+    'USER32.dll'   # Windows user API: the string resources of the messages (LoadStringW)
+    'VERSION.dll'  # Version API: the version resources of files (GetFileVersionInfoW, VerQueryValueW)
+)
+$unknown = @($imports | Where-Object { $_ -notin $systemDlls })
+if ($unknown.Count -gt 0) {
+    throw "$Executable imports DLLs outside the reviewed Windows system DLLs ($($unknown -join ', ')): review them"
 }
 
 # The version of the Setup Configuration package that the vswhere library project restores
