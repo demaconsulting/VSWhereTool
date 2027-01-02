@@ -73,7 +73,8 @@ When making changes to the tool wrapper or build process:
 All pull requests and pushes trigger automated testing via GitHub Actions:
 
 - **Quality Checks**: YAML, spelling, and Markdown linting (`pwsh ./lint.ps1 -All`)
-- **Build**: Creates the NuGet package on ubuntu-24.04
+- **Probe**: Runs the upstream vswhere on windows-latest and captures its version facts for the SBOM
+- **Build**: Creates the NuGet package, with its embedded and checked SBOM, on ubuntu-24.04
 - **Package Testing**: Matrix tests on windows-latest (vswhere is a Windows program) across .NET Versions 8.x, 9.x
   and 10.x
 

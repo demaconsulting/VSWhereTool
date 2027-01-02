@@ -57,8 +57,10 @@ When making changes:
 
 The project uses automated CI in `.github/workflows/build.yaml`:
 
-1. **Build Job**: Builds the NuGet package on ubuntu-24.04
-2. **Test Job**: Matrix tests the built package, on windows-latest only (vswhere is a Windows program), across
+1. **Probe Job**: Runs `vswhere -help` of the upstream release natively on windows-latest, and captures the version
+   and commit in its logo, its version resource and its SHA-256 with VersionMark (`.versionmark.yaml`)
+2. **Build Job**: Builds the NuGet package, with its embedded SBOM, on ubuntu-24.04
+3. **Test Job**: Matrix tests the built package, on windows-latest only (vswhere is a Windows program), across
    .NET Versions 8.x, 9.x and 10.x
 
 The test job verifies that the packaged vswhere tool can be installed and executed correctly by:
@@ -71,15 +73,27 @@ The test job verifies that the packaged vswhere tool can be installed and execut
 
 The project uses a multi-stage build process:
 
-1. Downloads DotnetToolWrapper binaries
-2. Downloads the vswhere binary for Windows
-3. Generates SBOM (Software Bill of Materials)
-4. Creates the NuGet package
+1. Probes the vswhere binary for the facts that only running it can tell (the probe job)
+2. Checks that the probe reports the requested version, in the logo and the version resource, with one commit
+3. Downloads the DotnetToolWrapper binaries and their SBOM (`DotnetToolWrapper.spdx.json`)
+4. Downloads `vswhere.exe` (which must be the executable that the probe ran) and vswhere's `LICENSE.txt` at the
+   release tag, checks that the commit of the tag is the one that vswhere reports, and reads the facts of the
+   executable and of the source at the tag (`pack/Get-VSWhereFacts.ps1`)
+5. Creates the NuGet package; SbomMark embeds its CycloneDX and SPDX SBOMs from `pack/vswhere.decoration.yaml`,
+   the captures, and the wrapper SBOM
+6. Verifies the SBOMs (`sbommark verify`, `sbommark check --profile ntia-2021`) and extracts them for the release
+
+The SBOM facts are never typed per release: when a vswhere update changes how it is built (another architecture,
+a dynamically linked runtime, another layout of its source), the harvest or the checks of the build fail, and the
+decoration or `pack/Get-VSWhereFacts.ps1` needs updating.
 
 ## File Structure
 
 - `.github/` - CI/CD workflows, issue templates, and dependabot config
-- `pack/` - NuGet package source and build files
+- `pack/` - NuGet package source and build files, including the SBOM decoration (`vswhere.decoration.yaml`) and
+  the harvest of the facts of the executable and the source (`Get-VSWhereFacts.ps1`)
+- `.versionmark.yaml` - The `vswhere -help` and version resource facts and build tools that VersionMark captures for
+  the SBOM
 - `scripts/ProjectScripts.psm1` - Shared scoping logic for the scripts (never edit it here)
 - `lint.ps1` - Lint checks (`-All` is the CI merge gate)
 - `fix.ps1` - Auto-fixers for YAML and Markdown formatting

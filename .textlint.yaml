@@ -49,7 +49,7 @@ words:
   - dotnettool
   - lintmark
   - ncipollo
-  - NOASSERTION
+  - sbommark
   - thirdparty
   - venv
 
@@ -69,4 +69,5 @@ ignorePaths:
   # Package payload: the DotnetToolWrapper and vswhere files, and the SBOM, that the CI build places under pack/
   - "pack/tools/**"
   - "pack/win-x86/**"
-  - "pack/_manifest/**"
+  - "pack/docs/**"
+  - "pack/sbom/**"
