@@ -24,6 +24,18 @@ When editing README.md:
 - Do not use relative paths (e.g., `./file.md` or `../file.md`)
 - Use Markdown link reference format for better maintainability
 - All links should point to stable references (main branch or specific tags)
+- The README must link the upstream [vswhere repository](https://github.com/microsoft/vswhere), which is the
+  reference for the source code of the packaged binary
+
+### License Policy
+
+- The package license (the nuspec `<license>` and the README) is the license of the bundled tool: vswhere's MIT. It
+  is not a union of the licenses of everything vswhere links or compiles in.
+- The SBOM records every bundled component with its own license, including exceptions (for example
+  `Apache-2.0 WITH LLVM-exception`); today vswhere, the Setup Configuration header it compiles and the
+  DotnetToolWrapper are all MIT.
+- DEMA Consulting redistributes the unmodified upstream release and makes no source offer of its own: the upstream
+  repository linked from the README is the reference for the source.
 
 ### Quality Standards
 
