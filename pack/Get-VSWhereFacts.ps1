@@ -1,25 +1,19 @@
 <#
 .SYNOPSIS
-    Reads the facts of a vswhere release that its files tell, for the SBOM.
+    Reads the facts that a vswhere release states in its files, for the SBOM.
 
 .DESCRIPTION
     Writes a flat JSON object of SbomMark decoration variables (pack/vswhere.decoration.yaml):
-    - from vswhere.exe (the PE headers): the linker version and the DLLs that it imports. The executable must be a
-      32-bit x86 program (the package ships it as win-x86) that imports no Visual C++ or Universal C runtime DLL
-      (vswhere builds with /MT, so the runtime is linked statically) and not the DLL of the Setup Configuration
-      package (vswhere compiles its header only), and that imports no DLL outside a reviewed list of Windows system
-      DLLs, because the SBOM says so;
-    - from src/vswhere.lib/packages.config at the release tag: the version of
-      Microsoft.VisualStudio.Setup.Configuration.Native, whose header vswhere compiles;
+    - from vswhere.exe (its PE import table): the DLLs that it imports. The executable must be a 32-bit x86 program
+      (the package ships it as win-x86) that imports no DLL outside a reviewed list of Windows system DLLs, because
+      the SBOM says so;
     - the commit of the release tag, which must be a full commit hash.
-    A file that no longer has the expected form fails the script, so a vswhere update that changes how it is built is
-    noticed instead of producing a stale SBOM.
+    Only what the release states is read; what it does not state (what vswhere links or compiles in) is not deduced,
+    and the SBOM records it as a gap. A file that no longer has the expected form fails the script, so a vswhere
+    update that changes what it imports is noticed instead of producing a stale SBOM.
 
 .PARAMETER Executable
     The downloaded vswhere.exe.
-
-.PARAMETER PackagesConfig
-    src/vswhere.lib/packages.config of the vswhere source at the release tag.
 
 .PARAMETER TagCommit
     The commit that the release tag names (git ls-remote).
@@ -29,7 +23,6 @@
 #>
 param(
     [Parameter(Mandatory)] [string] $Executable,
-    [Parameter(Mandatory)] [string] $PackagesConfig,
     [Parameter(Mandatory)] [string] $TagCommit,
     [Parameter(Mandatory)] [string] $Output
 )
@@ -51,7 +44,6 @@ $sectionCount = Get-UInt16 ($pe + 6)
 $optional = $pe + 24
 $optionalSize = Get-UInt16 ($pe + 20)
 if ((Get-UInt16 $optional) -ne 0x10B) { throw "$Executable has no PE32 optional header" }
-$linker = '{0}.{1}' -f $bytes[$optional + 2], $bytes[$optional + 3]
 
 # The file offset of a relative virtual address, from the section table that follows the optional header
 $sections = $optional + $optionalSize
@@ -87,43 +79,30 @@ function Get-Imports([int] $Directory, [int] $Size, [int] $NameOffset) {
 
 $imports = @(Get-Imports 1 20 12) + @(Get-Imports 13 32 4)
 if ($imports.Count -eq 0) { throw "$Executable imports no DLL: the import table was not read" }
-$runtime = @($imports | Where-Object { $_ -match '^(vcruntime|msvcp|msvcr|ucrtbase|concrt|vccorlib)|^api-ms-win-crt-' })
-if ($runtime.Count -gt 0) {
-    throw "$Executable imports the C runtime ($($runtime -join ', ')): it no longer links the runtime statically"
-}
-if ($imports -match '^Microsoft\.VisualStudio\.Setup\.Configuration') {
-    throw "$Executable imports the Setup Configuration DLL: it no longer only compiles the header of the package"
-}
 
 # The SBOM says that vswhere.exe imports only Windows system DLLs, which the package does not ship. Each entry is a
 # DLL of Windows itself (in %SystemRoot%\System32, or SysWOW64 for x86, documented in the Windows API reference with
 # that DLL as its library). Review a new import before adding it here: a DLL that Windows does not provide must be a
-# component of the SBOM instead.
+# component of the SBOM instead. The comments name the functions that vswhere 3.1.7 imports from each DLL.
 $systemDlls = @(
-    'ADVAPI32.dll' # Advanced Windows 32 Base API: the registry (RegOpenKeyExW, RegQueryValueExW)
-    'KERNEL32.dll' # Windows base API: processes, files, memory and the console
-    'ole32.dll'    # COM runtime: creates the Setup Configuration server (CoInitialize, CoCreateInstance)
-    'OLEAUT32.dll' # OLE Automation: BSTR, VARIANT and SAFEARRAY of the COM interfaces (imported by ordinal)
-    'USER32.dll'   # Windows user API: the string resources of the messages (LoadStringW)
-    'VERSION.dll'  # Version API: the version resources of files (GetFileVersionInfoW, VerQueryValueW)
+    'ADVAPI32.dll' # Advanced Windows 32 Base API (RegOpenKeyExW, RegQueryValueExW)
+    'KERNEL32.dll' # Windows base API
+    'ole32.dll'    # COM and OLE API (CoInitialize, CoCreateInstance, OleRun, CoUninitialize)
+    'OLEAUT32.dll' # OLE Automation API (imported by ordinal)
+    'USER32.dll'   # Windows user API (LoadStringW)
+    'VERSION.dll'  # Version information API (GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW)
 )
 $unknown = @($imports | Where-Object { $_ -notin $systemDlls })
 if ($unknown.Count -gt 0) {
     throw "$Executable imports DLLs outside the reviewed Windows system DLLs ($($unknown -join ', ')): review them"
 }
 
-# The version of the Setup Configuration package that the vswhere library project restores
-[xml] $config = Get-Content -LiteralPath $PackagesConfig -Raw
-$setup = $config.packages.package | Where-Object { $_.id -eq 'Microsoft.VisualStudio.Setup.Configuration.Native' }
-if (-not $setup) { throw "$PackagesConfig does not list Microsoft.VisualStudio.Setup.Configuration.Native" }
 
 if ($TagCommit -notmatch '^[0-9a-f]{40}$') { throw "'$TagCommit' is not a commit hash" }
 
 $facts = [ordered]@{
-    'vswhere-commit'              = $TagCommit
-    'vswhere-linker-version'      = $linker
-    'vswhere-imports'             = ($imports | Sort-Object -Unique) -join ', '
-    'setup-configuration-version' = $setup.version
+    'vswhere-commit'  = $TagCommit
+    'vswhere-imports' = ($imports | Sort-Object -Unique) -join ', '
 }
 
 $facts | ConvertTo-Json | Set-Content -LiteralPath $Output -Encoding utf8NoBOM

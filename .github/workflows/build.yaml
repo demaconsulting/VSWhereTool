@@ -134,8 +134,7 @@ jobs:
           fi
           wget "https://raw.githubusercontent.com/microsoft/vswhere/${VSWHERE}/LICENSE.txt" -O pack/docs/LICENSE.txt
 
-      # The commit of the release tag must be the one in vswhere's logo. The Setup Configuration package version comes
-      # from the source at the tag; the header that vswhere compiles from it must still state the MIT license.
+      # The commit of the release tag must be the one in vswhere's logo.
       - name: Harvest vswhere Facts
         shell: bash
         env:
@@ -148,18 +147,8 @@ jobs:
             echo "::error::vswhere reports commit ${PROBED}, the tag ${VSWHERE} names '${COMMIT}'"
             exit 1
           fi
-          wget "https://raw.githubusercontent.com/microsoft/vswhere/${VSWHERE}/src/vswhere.lib/packages.config" \
-            -O vswhere-packages.config
           pwsh -NoProfile -File pack/Get-VSWhereFacts.ps1 -Executable pack/win-x86/vswhere.exe \
-            -PackagesConfig vswhere-packages.config -TagCommit "$COMMIT" -Output captures/vswhere-facts.json
-          SETUP="$(jq -r '.["setup-configuration-version"]' captures/vswhere-facts.json)"
-          wget "https://www.nuget.org/api/v2/package/Microsoft.VisualStudio.Setup.Configuration.Native/${SETUP}" \
-            -O setup-configuration.nupkg
-          unzip -o setup-configuration.nupkg 'lib/native/include/Setup.Configuration.h' -d setup-configuration
-          if ! head -n 1 setup-configuration/lib/native/include/Setup.Configuration.h | grep -q 'The MIT License'; then
-            echo "::error::Setup.Configuration.h of ${SETUP} no longer states the MIT license"
-            exit 1
-          fi
+            -TagCommit "$COMMIT" -Output captures/vswhere-facts.json
 
       - name: Capture Build Tools
         run: >

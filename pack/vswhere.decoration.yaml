@@ -3,12 +3,14 @@ schema: sbommark-decoration/1
 # The SBOM facts of the vswhere that DemaConsulting.VSWhereTool repackages. Nothing here is typed per release:
 # - vswhere-version is an input of the build (the release that it downloaded),
 # - the hash of vswhere.exe is read from the downloaded executable (sha512-file),
-# - the commit of the release tag, the linker version and the DLLs that vswhere.exe imports, and the version of the
-#   Setup Configuration package come from Get-VSWhereFacts.ps1 (the executable and the source at the tag),
+# - the commit of the release tag and the DLLs that vswhere.exe imports (its PE import table) come from
+#   Get-VSWhereFacts.ps1,
 # - the file version comes from the VersionMark capture of the probe job, which ran 'vswhere -help' and read the
 #   version resource (.versionmark.yaml), and the .NET SDK version from the capture of the build job,
 # - the copyright and the license text come from docs/LICENSE.txt in the package (LICENSE.txt at the release tag).
 # What stays here is what does not change with a release: names, suppliers, licenses and the shape of the tree.
+# Only what upstream states is recorded. Upstream does not state what vswhere links or compiles in beyond the DLLs
+# that it imports, so that is not deduced: it is a gap, recorded as dependencies-complete: false.
 components:
   # The upstream program: the release asset is the executable itself.
   - id: vswhere
@@ -23,10 +25,9 @@ components:
     copyright-file: docs/LICENSE.txt
     copyright-pattern: "^Copyright"
     description: >-
-      Visual Studio Locator (file version ${vswhere-file-version-win}), built from commit ${vswhere-commit}. It links
-      the Visual C++ runtime statically (/MT, linker ${vswhere-linker-version}), imports only the Windows system
-      libraries ${vswhere-imports}, and at run time queries the Setup Configuration COM server that the Visual Studio
-      Installer registers; the package ships none of them.
+      Visual Studio Locator (file version ${vswhere-file-version-win}), built from commit ${vswhere-commit}. It imports
+      the Windows system libraries ${vswhere-imports}, which the package does not ship. Upstream does not state what
+      else it links or compiles in.
     homepage: "https://github.com/microsoft/vswhere"
     download: "https://github.com/microsoft/vswhere/releases/download/${vswhere-version}/vswhere.exe"
     source: "https://github.com/microsoft/vswhere"
@@ -36,20 +37,6 @@ components:
     dependencies-complete: false
     files: ["win-x86/vswhere.exe", "docs/LICENSE.txt"]
 
-  # The native query API of the Visual Studio Installer: vswhere compiles its header Setup.Configuration.h, which
-  # declares the COM interfaces of the Setup Configuration server and states the MIT license. The import library of
-  # the package is not linked: vswhere.exe does not import its DLL (Get-VSWhereFacts.ps1 checks that).
-  - id: setup-configuration
-    name: Microsoft.VisualStudio.Setup.Configuration.Native
-    version: ${setup-configuration-version}
-    kind: library
-    supplier: {organization: Microsoft Corporation, url: "https://www.microsoft.com/"}
-    license: MIT
-    concluded-license: MIT
-    purl: pkg:nuget/Microsoft.VisualStudio.Setup.Configuration.Native@${setup-configuration-version}
-    description: The header Setup.Configuration.h, compiled into vswhere.exe.
-    linkage: embedded-source
-    dependencies-complete: true
 
   # The toolchain that packed the package.
   - id: dotnet-sdk
@@ -67,10 +54,7 @@ relationships:
     type: contains
     to: vswhere
     comment: "vswhere ${vswhere-version} embedded into DemaConsulting.VSWhereTool"
-  - from: vswhere
-    type: contains
-    to: setup-configuration
-    comment: "Setup.Configuration.h ${setup-configuration-version} is compiled into vswhere.exe"
+
   - from: subject
     type: depends-on
     scope: build
