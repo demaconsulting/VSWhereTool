@@ -70,7 +70,8 @@ When making changes to the tool wrapper or build process:
 
 #### Automated CI Testing
 
-All pull requests and pushes trigger automated testing via GitHub Actions:
+Every push to a branch of this repository, including the branch of a pull request, triggers automated testing via
+GitHub Actions (the workflow runs `on: push`, so a pull request from a fork is not built here automatically):
 
 - **Quality Checks**: YAML, spelling, and Markdown linting (`pwsh ./lint.ps1 -All`)
 - **Probe**: Runs the upstream vswhere on windows-latest and captures its version facts for the SBOM
