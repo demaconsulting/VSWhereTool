@@ -1,3 +1,4 @@
+---
 on:
   workflow_call:
     inputs:
@@ -13,62 +14,77 @@ on:
 
 jobs:
   build:
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     steps:
-    
-    - uses: actions/checkout@v7
 
-    - name: Setup dotnet
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: |
-          10.x
+      - uses: actions/checkout@v7
 
-    - name: Restore Tools
-      run: >
-        dotnet tool restore
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.x
 
-    - name: Insert Wrapper
-      shell: bash
-      run: |
-        wget https://github.com/demaconsulting/DotnetToolWrapper/releases/download/${{ inputs.wrapper }}/manifest.spdx.json
-        wget https://github.com/demaconsulting/DotnetToolWrapper/releases/download/${{ inputs.wrapper }}/DotnetToolWrapper.zip
-        unzip -o DotnetToolWrapper.zip -d DotnetToolWrapper
-        cp DotnetToolWrapper/net8.0/*.* pack/tools/net8.0/any
-        cp DotnetToolWrapper/net9.0/*.* pack/tools/net9.0/any
-        cp DotnetToolWrapper/net10.0/*.* pack/tools/net10.0/any
+      - name: Restore Tools
+        run: >
+          dotnet tool restore
 
-    - name: Insert VSWhere
-      run: |
-        mkdir pack/win-x86
-        wget https://github.com/microsoft/vswhere/releases/download/${{ inputs.vswhere }}/vswhere.exe -O pack/win-x86/vswhere.exe
+      - name: Insert Wrapper
+        shell: bash
+        env:
+          WRAPPER: ${{ inputs.wrapper }}
+        run: |
+          WRAPPER_URL="https://github.com/demaconsulting/DotnetToolWrapper/releases/download/${WRAPPER}"
+          wget "${WRAPPER_URL}/manifest.spdx.json"
+          wget "${WRAPPER_URL}/DotnetToolWrapper.zip"
+          unzip -o DotnetToolWrapper.zip -d DotnetToolWrapper
+          cp DotnetToolWrapper/net8.0/*.* pack/tools/net8.0/any
+          cp DotnetToolWrapper/net9.0/*.* pack/tools/net9.0/any
+          cp DotnetToolWrapper/net10.0/*.* pack/tools/net10.0/any
 
-    - name: Generate SBOM
-      run: >
-        dotnet sbom-tool generate
-        -b pack
-        -pn DemaConsulting.VSWhereTool
-        -pv ${{ inputs.version }}
-        -ps DemaConsulting
-        -nsb https://DemaConsulting.com/VSWhereTool
-        -li true
-        -pm true
+      - name: Insert VSWhere
+        shell: bash
+        env:
+          VSWHERE: ${{ inputs.vswhere }}
+        run: |
+          mkdir pack/win-x86
+          VSWHERE_URL="https://github.com/microsoft/vswhere/releases/download/${VSWHERE}"
+          wget "${VSWHERE_URL}/vswhere.exe" -O pack/win-x86/vswhere.exe
 
-    - name: Enhance SBOM
-      shell: bash
-      run: |
-        dotnet spdx-tool run-workflow spdx-workflow.yaml vswhere-version=${{ inputs.vswhere }}
+      - name: Generate SBOM
+        env:
+          VERSION: ${{ inputs.version }}
+        run: >
+          dotnet sbom-tool generate
+          -b pack
+          -pn DemaConsulting.VSWhereTool
+          -pv "$VERSION"
+          -ps DemaConsulting
+          -nsb https://DemaConsulting.com/VSWhereTool
+          -li true
+          -pm true
 
-    - name: Create Dotnet Tool
-      run: |
-        cd pack
-        dotnet pack DemaConsulting.VSWhereTool.csproj -p:Version=${{ inputs.version }} -o .
+      - name: Enhance SBOM
+        shell: bash
+        env:
+          VSWHERE: ${{ inputs.vswhere }}
+        run: |
+          dotnet spdx-tool run-workflow spdx-workflow.yaml vswhere-version="$VSWHERE"
 
-    - name: Upload Artifacts
-      uses: actions/upload-artifact@v7
-      with:
-        name: build-artifacts
-        path: |
-          pack/*.nupkg
-          pack/_manifest/spdx_2.2/*.*
-    
+      - name: Create Dotnet Tool
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          cd pack
+          dotnet pack DemaConsulting.VSWhereTool.csproj -p:Version="$VERSION" -o .
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-artifacts
+          path: |
+            pack/*.nupkg
+            pack/_manifest/spdx_2.2/*.*
