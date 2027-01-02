@@ -21,7 +21,8 @@
     <files>
         <file src="../README.md" target="docs/README.md" />
         <file src="../Icon.png" target="docs/Icon.png" />
-        <file src="tools/**/*" target="tools" />
-        <file src="win-x86/**/*" target="win-x86" />
+        <file src="docs\**\*" target="docs" />
+        <file src="tools\**\*" target="tools" />
+        <file src="win-x86\**\*" target="win-x86" />
     </files>
 </package>

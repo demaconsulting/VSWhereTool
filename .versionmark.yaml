@@ -1,0 +1,30 @@
+---
+# VersionMark configuration: the facts of the packaged vswhere that only running it can tell, and the tools of the
+# build. The captures are variable files of the SBOM (pack/vswhere.decoration.yaml).
+#
+# The probe job of .github/workflows/build.yaml downloads the upstream vswhere.exe into probe/ and captures the
+# vswhere-*-win tools from the logo of 'vswhere -help' and the version resource of the executable:
+#   Visual Studio Locator version 3.1.7+f39851e70f [query version ...]
+#   ProductVersion 3.1.7+f39851e70f, FileVersion 3.1.7.39155
+# and its SHA-256, so that the build can check that it packs the executable that the probe ran. The names end in the
+# platform, as in the other Repackaged tools; vswhere is a Windows program, so there is only a Windows probe. The
+# build job captures the dotnet tool.
+tools:
+  vswhere-win:
+    command-win: probe\vswhere.exe -help
+    regex: 'Visual Studio Locator version (?<version>\d+\.\d+\.\d+)\+'
+  vswhere-commit-win:
+    command-win: probe\vswhere.exe -help
+    regex: 'Visual Studio Locator version \d+\.\d+\.\d+\+(?<version>[0-9a-f]{7,40})\b'
+  vswhere-product-version-win:
+    command-win: pwsh -NoProfile -Command "(Get-Item probe\vswhere.exe).VersionInfo.ProductVersion"
+    regex: '^(?<version>\d+\.\d+\.\d+\+[0-9a-f]{7,40})\s*$'
+  vswhere-file-version-win:
+    command-win: pwsh -NoProfile -Command "(Get-Item probe\vswhere.exe).VersionInfo.FileVersion"
+    regex: '^(?<version>\d+\.\d+\.\d+\.\d+)\s*$'
+  vswhere-sha256-win:
+    command-win: pwsh -NoProfile -Command "(Get-FileHash probe\vswhere.exe -Algorithm SHA256).Hash.ToLower()"
+    regex: '^(?<version>[0-9a-f]{64})\s*$'
+  dotnet:
+    command: dotnet --version
+    regex: '(?<version>\d+\.\d+\.\d+)'

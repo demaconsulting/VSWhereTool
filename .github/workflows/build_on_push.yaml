@@ -1,12 +1,36 @@
+---
 name: Build
 
 on: [push]
 
 jobs:
+  quality-checks:
+    name: Quality Checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.x
+
+      - name: Restore Tools
+        run: >
+          dotnet tool restore
+
+      - name: Run linters
+        shell: pwsh
+        run: ./lint.ps1 -All
+
   build:
     name: Build Artifacts
+    needs: quality-checks
     uses: ./.github/workflows/build.yaml
     with:
-      wrapper: "1.2.0"
+      wrapper: "2.0.0"
       vswhere: "3.1.7"
       version: 0.0.0-run.${{ github.run_number }}

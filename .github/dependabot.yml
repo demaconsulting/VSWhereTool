@@ -1,11 +1,12 @@
 ---
 version: 2
 updates:
-  # Maintain dependencies for NuGet (.config/dotnet-tools.json).
-  # The vswhere version (a literal workflow input) is updated manually;
-  # Dependabot cannot track it.
+  # Maintain dependencies for NuGet (.config/dotnet-tools.json, and the SbomMark MSBuild extension of the pack
+  # project). The vswhere version (a literal workflow input) is updated manually; Dependabot cannot track it.
   - package-ecosystem: "nuget"
-    directory: "/"
+    directories:
+      - "/"
+      - "/pack"
     schedule:
       interval: "weekly"
       day: "monday"

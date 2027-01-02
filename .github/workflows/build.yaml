@@ -1,3 +1,4 @@
+---
 on:
   workflow_call:
     inputs:
@@ -12,63 +13,269 @@ on:
         type: string
 
 jobs:
-  build:
-    runs-on: ubuntu-24.04
+  # Runs 'vswhere -help' of the upstream release natively and captures what only running it can tell (the commit in
+  # its logo) and what its version resource says (see .versionmark.yaml) for the SBOM of the package. vswhere is a
+  # Windows program, so there is only a Windows probe.
+  probe:
+    name: Probe vswhere (windows)
+    permissions:
+      contents: read
+    runs-on: windows-latest
     steps:
-    
-    - uses: actions/checkout@v7
 
-    - name: Setup dotnet
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: |
-          10.x
+      - uses: actions/checkout@v7
 
-    - name: Restore Tools
-      run: >
-        dotnet tool restore
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.x
 
-    - name: Insert Wrapper
-      shell: bash
-      run: |
-        wget https://github.com/demaconsulting/DotnetToolWrapper/releases/download/${{ inputs.wrapper }}/manifest.spdx.json
-        wget https://github.com/demaconsulting/DotnetToolWrapper/releases/download/${{ inputs.wrapper }}/DotnetToolWrapper.zip
-        unzip -o DotnetToolWrapper.zip -d DotnetToolWrapper
-        cp DotnetToolWrapper/net8.0/*.* pack/tools/net8.0/any
-        cp DotnetToolWrapper/net9.0/*.* pack/tools/net9.0/any
-        cp DotnetToolWrapper/net10.0/*.* pack/tools/net10.0/any
+      - name: Restore Tools
+        run: >
+          dotnet tool restore
 
-    - name: Insert VSWhere
-      run: |
-        mkdir pack/win-x86
-        wget https://github.com/microsoft/vswhere/releases/download/${{ inputs.vswhere }}/vswhere.exe -O pack/win-x86/vswhere.exe
+      - name: Download vswhere
+        shell: pwsh
+        env:
+          VSWHERE: ${{ inputs.vswhere }}
+        run: |
+          New-Item -ItemType Directory probe | Out-Null
+          $url = "https://github.com/microsoft/vswhere/releases/download/$env:VSWHERE/vswhere.exe"
+          Invoke-WebRequest $url -OutFile probe/vswhere.exe
 
-    - name: Generate SBOM
-      run: >
-        dotnet sbom-tool generate
-        -b pack
-        -pn DemaConsulting.VSWhereTool
-        -pv ${{ inputs.version }}
-        -ps DemaConsulting
-        -nsb https://DemaConsulting.com/VSWhereTool
-        -li true
-        -pm true
+      - name: Capture vswhere Versions
+        shell: bash
+        run: |
+          dotnet versionmark --capture --job-id probe-windows \
+            --output captures/versionmark-probe-windows.json \
+            -- vswhere-win vswhere-commit-win vswhere-product-version-win vswhere-file-version-win vswhere-sha256-win
 
-    - name: Enhance SBOM
-      shell: bash
-      run: |
-        dotnet spdx-tool run-workflow spdx-workflow.yaml vswhere-version=${{ inputs.vswhere }}
+      - name: Upload Captures
+        uses: actions/upload-artifact@v7
+        with:
+          name: probe-windows
+          path: captures/*.json
 
-    - name: Create Dotnet Tool
-      run: |
-        cd pack
-        dotnet pack DemaConsulting.VSWhereTool.csproj -p:Version=${{ inputs.version }} -o .
+  build:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    needs: probe
+    steps:
 
-    - name: Upload Artifacts
-      uses: actions/upload-artifact@v7
-      with:
-        name: build-artifacts
-        path: |
-          pack/*.nupkg
-          pack/_manifest/spdx_2.2/*.*
-    
+      - uses: actions/checkout@v7
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.x
+
+      - name: Restore Tools
+        run: >
+          dotnet tool restore
+
+      - name: Download Captures
+        uses: actions/download-artifact@v8
+        with:
+          name: probe-windows
+          path: captures
+
+      # vswhere must report the requested release in its logo and in its version resource, with one commit.
+      - name: Check Captures
+        shell: bash
+        env:
+          VSWHERE: ${{ inputs.vswhere }}
+        run: |
+          PROBE=captures/versionmark-probe-windows.json
+          get() { jq -r --arg name "$1" '.Versions[$name] // "(missing)"' "$PROBE"; }
+          FAILED=0
+          check() {
+            if [ "$2" != "$3" ]; then
+              echo "::error::$1: '$2' differs from '$3'"
+              FAILED=1
+            fi
+          }
+          check "vswhere version" "$(get vswhere-win)" "$VSWHERE"
+          check "vswhere product version" "$(get vswhere-product-version-win)" "${VSWHERE}+$(get vswhere-commit-win)"
+          FILE_VERSION="$(get vswhere-file-version-win)"
+          check "vswhere file version" "${FILE_VERSION%.*}" "$VSWHERE"
+          exit $FAILED
+
+      - name: Insert Wrapper
+        shell: bash
+        env:
+          WRAPPER: ${{ inputs.wrapper }}
+        run: |
+          WRAPPER_URL="https://github.com/demaconsulting/DotnetToolWrapper/releases/download/${WRAPPER}"
+          wget "${WRAPPER_URL}/DotnetToolWrapper.spdx.json"
+          wget "${WRAPPER_URL}/DotnetToolWrapper.zip"
+          unzip -o DotnetToolWrapper.zip -d DotnetToolWrapper
+          cp DotnetToolWrapper/net8.0/*.* pack/tools/net8.0/any
+          cp DotnetToolWrapper/net9.0/*.* pack/tools/net9.0/any
+          cp DotnetToolWrapper/net10.0/*.* pack/tools/net10.0/any
+
+      # The release asset is the executable itself, and it must be the one that the probe ran. vswhere's license file
+      # (at the release tag) carries the MIT notice and the copyright line of the SBOM (pack/vswhere.decoration.yaml).
+      - name: Insert VSWhere
+        shell: bash
+        env:
+          VSWHERE: ${{ inputs.vswhere }}
+        run: |
+          mkdir pack/win-x86 pack/docs
+          VSWHERE_URL="https://github.com/microsoft/vswhere/releases/download/${VSWHERE}"
+          wget "${VSWHERE_URL}/vswhere.exe" -O pack/win-x86/vswhere.exe
+          PROBED="$(jq -r '.Versions["vswhere-sha256-win"]' captures/versionmark-probe-windows.json)"
+          BUILT="$(sha256sum pack/win-x86/vswhere.exe | cut -d ' ' -f 1)"
+          if [ "$PROBED" != "$BUILT" ]; then
+            echo "::error::The downloaded vswhere.exe (SHA-256 ${BUILT}) is not the one probed (${PROBED})"
+            exit 1
+          fi
+          wget "https://raw.githubusercontent.com/microsoft/vswhere/${VSWHERE}/LICENSE.txt" -O pack/docs/LICENSE.txt
+
+      # The commit of the release tag must be the one in vswhere's logo.
+      - name: Harvest vswhere Facts
+        shell: bash
+        env:
+          VSWHERE: ${{ inputs.vswhere }}
+        run: |
+          TAGS="$(git ls-remote https://github.com/microsoft/vswhere "refs/tags/${VSWHERE}" "refs/tags/${VSWHERE}^{}")"
+          COMMIT="$(echo "$TAGS" | sort -k 2 | tail -n 1 | cut -f 1)"
+          PROBED="$(jq -r '.Versions["vswhere-commit-win"]' captures/versionmark-probe-windows.json)"
+          if [ -z "$COMMIT" ] || [ "${COMMIT#"$PROBED"}" = "$COMMIT" ]; then
+            echo "::error::vswhere reports commit ${PROBED}, the tag ${VSWHERE} names '${COMMIT}'"
+            exit 1
+          fi
+          pwsh -NoProfile -File pack/Get-VSWhereFacts.ps1 -Executable pack/win-x86/vswhere.exe \
+            -TagCommit "$COMMIT" -Output captures/vswhere-facts.json
+
+      - name: Capture Build Tools
+        run: >
+          dotnet versionmark --capture --job-id build --output captures/versionmark-build.json -- dotnet
+
+      - name: Create Dotnet Tool
+        shell: bash
+        env:
+          VSWHERE: ${{ inputs.vswhere }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          cd pack
+          dotnet pack DemaConsulting.VSWhereTool.csproj \
+            -p:Version="$VERSION" \
+            -p:VSWhereVersion="$VSWHERE" \
+            -o .
+
+      # 'check' of a package reads its embedded CycloneDX SBOM; the release sidecars are checked in both formats.
+      - name: Check SBOM
+        shell: bash
+        run: |
+          dotnet sbommark verify pack/*.nupkg
+          dotnet sbommark check pack/*.nupkg --profile ntia-2021
+          dotnet sbommark extract pack/*.nupkg --output pack/sbom --format all
+          for SBOM in pack/sbom/*.json; do
+            dotnet sbommark verify pack/*.nupkg --sbom "$SBOM"
+            dotnet sbommark check "$SBOM" --profile ntia-2021
+          done
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-artifacts
+          path: |
+            pack/*.nupkg
+            pack/sbom/*.json
+  # vswhere is a Windows-only program (the package ships only win-x86/vswhere.exe), so the package is tested on
+  # Windows only, with each .NET version whose wrapper the package carries.
+  test:
+    permissions:
+      contents: read
+    runs-on: ${{ matrix.os }}
+    needs: build
+    strategy:
+      matrix:
+        os: [windows-latest]
+        dotnet: ['8.x', '9.x', '10.x']
+    steps:
+
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.dotnet }}
+
+      - name: Download Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: build-artifacts
+          path: build-artifacts
+
+      - name: Create test directory
+        shell: bash
+        run: mkdir test-dir
+
+      - name: Create tool manifest
+        shell: bash
+        run: |
+          cd test-dir
+          dotnet new tool-manifest
+
+      # The install uses a temporary nuget.config whose only source is the downloaded artifact (<clear/> removes
+      # nuget.org and every other configured feed), so it can only install the package this run built.
+      # RUNNER_TEMP and GITHUB_WORKSPACE are Windows paths: they are converted to forward slashes (cygpath -m) for the
+      # NuGet configuration file and source.
+      # textlint:ignore configfile (the 'dotnet tool install' option name)
+      - name: Install VSWhereTool
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          TEMP_DIR="$(cygpath -m "${RUNNER_TEMP}")"
+          PACKAGES="$(cygpath -m "${GITHUB_WORKSPACE}/build-artifacts")"
+          NUGET_CONFIG="${TEMP_DIR}/vswheretool-nuget.config"
+          cat > "${NUGET_CONFIG}" <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="vswheretool-artifact" value="${PACKAGES}" />
+            </packageSources>
+          </configuration>
+          EOF
+          echo "Installing package version ${VERSION} from: ${PACKAGES} (only source)"
+          cd test-dir
+          dotnet tool install \
+            --configfile "${NUGET_CONFIG}" \
+            --version "${VERSION}" \
+            DemaConsulting.VSWhereTool
+
+      # 'vswhere -help' exits 0 and its logo names the version and commit: 'Visual Studio Locator version
+      # 3.1.7+<commit>'
+      - name: Run vswhere -help
+        shell: bash
+        env:
+          VSWHERE: ${{ inputs.vswhere }}
+        run: |
+          cd test-dir
+          STATUS=0
+          OUTPUT="$(dotnet tool run vswhere -- -help)" || STATUS=$?
+          echo "${OUTPUT}"
+          if [ "${STATUS}" -ne 0 ]; then
+            echo "::error::vswhere -help exited with ${STATUS}"
+            exit 1
+          fi
+          if ! grep -qF "Visual Studio Locator version ${VSWHERE}+" <<< "${OUTPUT}"; then
+            echo "::error::vswhere -help does not name version ${VSWHERE}"
+            exit 1
+          fi
+
+      # An unknown parameter is ERROR_INVALID_PARAMETER (87): the wrapper must pass the exit code of vswhere through.
+      - name: Verify vswhere exit code
+        shell: bash
+        run: |
+          cd test-dir
+          STATUS=0
+          dotnet tool run vswhere -- -bogus || STATUS=$?
+          if [ "${STATUS}" -ne 87 ]; then
+            echo "::error::vswhere -bogus exited with ${STATUS}, expected 87"
+            exit 1
+          fi

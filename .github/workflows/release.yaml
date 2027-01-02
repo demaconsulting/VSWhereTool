@@ -1,16 +1,19 @@
+---
 name: Release
 
 on:
   workflow_dispatch:
     inputs:
       wrapper:
-        description: 'Wrapper version (1.2.0)'
+        description: 'DotnetToolWrapper version (2.0.0 or later: earlier releases publish no SbomMark SBOM)'
         required: true
+        default: '2.0.0'
       vswhere:
-        description: 'VSWhere version (3.1.7)'
+        description: 'vswhere version'
         required: true
+        default: '3.1.7'
       version:
-        description: 'Release version (3.1.7)'
+        description: 'Release version (for example 3.1.7)'
         required: true
       publish:
         description: 'Publish Type'
@@ -18,9 +21,9 @@ on:
         default: 'publish'
         type: choice
         options:
-        - none
-        - release
-        - publish
+          - none
+          - release
+          - publish
 
 jobs:
   build:
@@ -28,7 +31,7 @@ jobs:
     uses: ./.github/workflows/build.yaml
     with:
       wrapper: ${{ inputs.wrapper }}
-      weasyprint: ${{ inputs.weasyprint }}
+      vswhere: ${{ inputs.vswhere }}
       version: ${{ inputs.version }}
 
   # Publishes with nuget.org Trusted Publishing: the job runs in the 'release' environment that the nuget.org
@@ -41,48 +44,48 @@ jobs:
       id-token: write  # lets GitHub issue the token NuGet checks
 
     runs-on: ubuntu-24.04
-    
+
     needs: build
 
     steps:
-    
-    - uses: actions/checkout@v7
 
-    - name: Setup dotnet
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: |
-          10.x
+      - uses: actions/checkout@v7
 
-    - name: Download Artifacts
-      uses: actions/download-artifact@v8
-      with:
-        name: build-artifacts
-        path: build-artifacts
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.x
 
-    - name: Create release
-      if: ${{ inputs.publish == 'release' || inputs.publish == 'publish' }}
-      uses: ncipollo/release-action@v1
-      with:
-        artifacts: "build-artifacts/*.nupkg,build-artifacts/_manifest/spdx_2.2/*.*"
-        generateReleaseNotes: true
-        tag: ${{ inputs.version }}
-        prerelease: ${{ contains(inputs.version, '-') }}
+      - name: Download Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: build-artifacts
+          path: build-artifacts
 
-    - name: NuGet login
-      if: ${{ inputs.publish == 'publish' }}
-      id: nuget-login
-      uses: NuGet/login@v1
-      with:
-        user: ${{ secrets.NUGET_USER }}  # the nuget.org profile name, not an email address
+      - name: Create release
+        if: ${{ inputs.publish == 'release' || inputs.publish == 'publish' }}
+        uses: ncipollo/release-action@v1
+        with:
+          artifacts: "build-artifacts/*.nupkg,build-artifacts/sbom/*.json"
+          generateReleaseNotes: true
+          tag: ${{ inputs.version }}
+          prerelease: ${{ contains(inputs.version, '-') }}
 
-    - name: Publish to Nuget
-      if: ${{ inputs.publish == 'publish' }}
-      env:
-        NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-      run: >
-        dotnet nuget push
-        build-artifacts/*.nupkg
-        --source "https://api.nuget.org/v3/index.json"
-        --api-key "$NUGET_API_KEY"
-        --skip-duplicate
+      - name: NuGet login
+        if: ${{ inputs.publish == 'publish' }}
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}  # the nuget.org profile name, not an email address
+
+      - name: Publish to Nuget
+        if: ${{ inputs.publish == 'publish' }}
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: >
+          dotnet nuget push
+          build-artifacts/*.nupkg
+          --source "https://api.nuget.org/v3/index.json"
+          --api-key "$NUGET_API_KEY"
+          --skip-duplicate
